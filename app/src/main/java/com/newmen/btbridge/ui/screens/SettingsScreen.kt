@@ -89,7 +89,7 @@ fun SettingsScreen(
                 )
                 ToggleRow(
                     title = "Start when the keyboard attaches",
-                    description = "Start automatically when the Newmen GM326 is plugged in while the app is not yet running.",
+                    description = "Start automatically when the app comes to the front because the Newmen GM326 was just attached (Android opens the app for a USB keyboard attach).",
                     checked = settings.autoStartOnUsbAttach,
                     onCheckedChange = { value -> engine.settings.update { it.copy(autoStartOnUsbAttach = value) } }
                 )
@@ -226,7 +226,7 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Nearby devices is required to register the HID keyboard and connect a host. Notifications show the ongoing bridge status. USB access is granted per keyboard in a system dialog when the bridge starts. No storage, camera or microphone access is requested. Android asks for location only for Bluetooth scanning on Android 11 and lower; this app does not use location.",
+                    "Nearby devices is required to register the HID keyboard and connect a host. Notifications show the ongoing bridge status. USB access is granted per keyboard in a system dialog when the bridge starts. No storage, camera or microphone access is requested. On Android 11 and lower, Android requires location permission for Bluetooth scanning: the app asks for it only when you tap Scan for PCs and never uses location for anything else.",
                     color = TextMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp

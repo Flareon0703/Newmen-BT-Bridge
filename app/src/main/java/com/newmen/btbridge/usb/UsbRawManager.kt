@@ -94,6 +94,8 @@ class UsbRawManager(
     @Volatile private var active = false
     @Volatile private var desiredLowLatency = false
     @Volatile private var session: UsbSession? = null
+    @Volatile private var connecting = false
+    @Volatile private var failCount = 0
     private var receiverRegistered = false
     private var pendingPermissionDevice: UsbDevice? = null
     private var lastPermissionRequestMs = 0L
@@ -135,6 +137,7 @@ class UsbRawManager(
         active = true
         registerUsbReceiver()
         session?.lowLatency = lowLatency
+        failCount = 0
         tryConnect()
     }
 
@@ -164,8 +167,9 @@ class UsbRawManager(
     fun retry() {
         if (!active) return
         pendingPermissionDevice = null
+        failCount = 0
         mainHandler.removeCallbacks(retryAfterEndRunnable)
-        if (session != null) return
+        if (session != null || connecting) return
         tryConnect(forceRequest = true)
     }
 
@@ -238,7 +242,7 @@ class UsbRawManager(
 
     private fun tryConnect(forceRequest: Boolean = false) {
         if (!active) return
-        if (session != null) return
+        if (session != null || connecting) return
         val candidates = findCandidates()
         if (candidates.isEmpty()) {
             pendingPermissionDevice = null
@@ -276,7 +280,17 @@ class UsbRawManager(
             return
         }
         pendingPermissionDevice = null
-        startSession(best)
+        // Opening the device, claiming the interface and control transfers can block for
+        // up to a few seconds. Keep them off the main thread: the USB control thread does
+        // the setup, the reader thread only handles interrupt-IN reports.
+        connecting = true
+        controlExecutor.execute {
+            try {
+                if (active && session == null) startSession(best)
+            } finally {
+                connecting = false
+            }
+        }
     }
 
     private fun requestUsbPermission(device: UsbDevice) {
@@ -387,6 +401,14 @@ class UsbRawManager(
                 candidate = candidate?.toInfo(null)
             )
         }
+        // A transient failure (interface busy, permission race) recovers by itself with a
+        // short backoff. The retries are bounded; a replug or Grant resets the counter.
+        if (active && failCount < RETRY_FAIL_DELAYS.size) {
+            val delay = RETRY_FAIL_DELAYS[failCount]
+            failCount++
+            mainHandler.removeCallbacks(retryAfterEndRunnable)
+            mainHandler.postDelayed(retryAfterEndRunnable, delay)
+        }
     }
 
     // ---------------------------------------------------------------- session callbacks (reader thread)
@@ -397,6 +419,7 @@ class UsbRawManager(
             started.stop("Stopped")
             return
         }
+        failCount = 0
         setState {
             RawUsbUiState(
                 status = RawUsbStatus.STREAMING,
@@ -462,13 +485,16 @@ class UsbRawManager(
                         setState {
                             RawUsbUiState(
                                 status = RawUsbStatus.WAITING_PERMISSION,
-                                message = "USB permission was denied. Tap “Grant USB access” to try again."
+                                message = "USB permission was denied. Tap “Grant” to try again."
                             )
                         }
                     }
                 }
 
-                UsbManager.ACTION_USB_DEVICE_ATTACHED -> if (active) tryConnect()
+                UsbManager.ACTION_USB_DEVICE_ATTACHED -> if (active) {
+                    failCount = 0
+                    tryConnect()
+                }
 
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> {
                     val device = intent.parcelableUsbDevice()
@@ -476,6 +502,7 @@ class UsbRawManager(
                         pendingPermissionDevice = null
                     }
                     if (!active) return
+                    failCount = 0
                     val current = session
                     if (current != null && device != null && current.deviceId == device.deviceId) {
                         current.stop("USB keyboard disconnected")
@@ -653,5 +680,6 @@ class UsbRawManager(
         private const val READ_TIMEOUT_MS = 100L
         private const val CONTROL_TIMEOUT_MS = 800
         private const val PERMISSION_THROTTLE_MS = 3_000L
+        private val RETRY_FAIL_DELAYS = longArrayOf(1_500L, 3_000L, 6_000L, 12_000L)
     }
 }

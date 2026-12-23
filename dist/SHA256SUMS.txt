@@ -1,1 +1,1 @@
-6d6116e2cce6f08eb9817101e4ae55476d93f584a8d0e33cf741ab1bea9eb4d0 *dist/NewmenBTBridge-v1.0.0.apk
+6b273e5e712218f36bc5d9ac4a78a39614899654a226e13655cdfc9f73a24c46 *dist/NewmenBTBridge-v1.0.0.apk

@@ -56,11 +56,12 @@ When the bridge runs, the notification **Newmen BT Bridge** shows the mode, inpu
 | --- | --- |
 | Nearby devices (`BLUETOOTH_CONNECT`) | Register the HID keyboard, connect to a host, read the Bluetooth adapter state. |
 | Bluetooth scan (`BLUETOOTH_SCAN`, never for location) | Search for PCs in Device Manager. Optional. |
+| Location (`ACCESS_FINE_LOCATION`, Android 11 and lower only) | Android requires location permission for Bluetooth scanning on those versions. Requested only when you tap **Scan for PCs**; optional and not used for anything else. |
 | Notifications (`POST_NOTIFICATIONS`) | Show the ongoing bridge notification. Optional. |
 | USB access (system dialog per keyboard) | Claim the keyboard's HID interface to read key reports directly. |
 | Accessibility service (optional, off by default) | Fallback capture of hardware keys when raw USB capture is unavailable and the app is in the background. |
 
-The app does not request storage, camera, microphone, contacts, or location (Android 11 and lower still require location for Bluetooth scanning; this app does not use it). A permanent notification is required on Android 13+ only if you deny the notifications permission; the service still starts.
+The app does not request storage, camera, microphone, or contacts. On Android 11 and lower, Android requires location permission for Bluetooth scanning: the app asks for it only when you tap **Scan for PCs** on those versions and does not use location for anything else. A permanent notification is required on Android 13+ only if you deny the notifications permission; the service still starts.
 
 ## Uninstall
 

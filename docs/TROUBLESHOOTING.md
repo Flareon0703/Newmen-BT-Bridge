@@ -76,7 +76,7 @@ Foreground activity capture only works while the app is visible. Enable the acce
 
 ### Keys stick on Windows
 
-The bridge sends a release-all report on keyboard unplug, Bluetooth link loss, stop, and HID registration loss. If Windows still shows a stuck key after an abnormal event (for example the app is force-stopped or Bluetooth is turned off at the adapter level), tap the stuck key once on the Windows keyboard, or turn the handheld's Bluetooth off and on to clear the HID state. Report the exact sequence so it can be reproduced and fixed.
+The bridge sends a release-all report when the USB keyboard unplugs, when the bridge stops, when you tap Disconnect, and before switching to another host (best effort). If the Bluetooth link drops, Bluetooth is turned off, or the app is force-stopped, Android closes the HID connection and Windows clears its key state; the bridge sends a fresh clean-slate report on the next connect. If Windows still shows a stuck key after an abnormal event, tap the stuck key once on the Windows keyboard, or turn the handheld's Bluetooth off and on to clear the HID state. Report the exact sequence so it can be reproduced and fixed.
 
 ### Keys press with a delay or drop during Geometry Dash
 

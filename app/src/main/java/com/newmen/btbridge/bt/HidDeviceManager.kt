@@ -72,6 +72,12 @@ interface HostConnectionListener {
     fun onHostConnected(address: String, name: String?)
     fun onHostDisconnected(address: String?, reason: String)
     fun onHostOutputReport(ledByte: Int)
+
+    /**
+     * All-zero report to send to the current host before its link is dropped, or null when
+     * the host holds no keys. The engine owns keyboard state, so it supplies this report.
+     */
+    fun releaseReportBeforeDisconnect(): ByteArray?
 }
 
 /**
@@ -150,9 +156,11 @@ class HidDeviceManager(
 
     // ---------------------------------------------------------------- ownership
 
-    fun acquire(owner: String) {
+    fun acquire(owner: String, resumeAutoConnect: Boolean = false) {
         synchronized(ownerLock) { owners.add(owner) }
-        manualDisconnect = false
+        // Only a deliberate bridge start (or an explicit Connect/Pair) clears a manual
+        // disconnect. Opening a screen must not reconnect behind the user's back.
+        if (resumeAutoConnect) manualDisconnect = false
         refreshBasics()
         if (permissionOk && adapterEnabled()) ensureProxyAndRegister()
     }
@@ -185,6 +193,14 @@ class HidDeviceManager(
         }
     }
 
+    /** Best effort: sends an all-zero report to [device] before its link is dropped. */
+    private fun releaseKeysOn(device: BluetoothDevice?) {
+        if (device == null) return
+        val hid = hidDevice ?: return
+        val release = listener.releaseReportBeforeDisconnect() ?: return
+        runCatching { hid.sendReport(device, 0, release) }
+    }
+
     /** Disconnects the host when the bridge stops, without forgetting the saved host. */
     fun disconnectForStop() {
         onMain {
@@ -195,6 +211,7 @@ class HidDeviceManager(
             reconnectAttempt = 0
             val current = connectedDevice
             if (current != null) {
+                releaseKeysOn(current)
                 connectedDevice = null
                 runCatching { hidDevice?.disconnect(current) }
                 setDisconnectedState()
@@ -217,7 +234,10 @@ class HidDeviceManager(
             targetAddress = null
             reconnectAttempt = 0
             connectedDevice = null
-            if (current != null) runCatching { hidDevice?.disconnect(current) }
+            if (current != null) {
+                releaseKeysOn(current)
+                runCatching { hidDevice?.disconnect(current) }
+            }
             setDisconnectedState()
             DiagnosticsLog.i(TAG, "Host disconnected by user")
             listener.onHostDisconnected(lostAddress, "Disconnected by user")
@@ -660,6 +680,7 @@ class HidDeviceManager(
 
         val current = connectedDevice
         if (current != null && current.address != device.address) {
+            releaseKeysOn(current)
             runCatching { hid.disconnect(current) }
             connectedDevice = null
             listener.onHostDisconnected(current.address, "Switching host")

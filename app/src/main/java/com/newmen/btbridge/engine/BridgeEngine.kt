@@ -172,7 +172,7 @@ class BridgeEngine(private val app: Application) : RawUsbListener, HostConnectio
         systemKeyListener = listener
         KeyInputHub.addListener(listener)
 
-        bt.acquire(OWNER_SERVICE)
+        bt.acquire(OWNER_SERVICE, resumeAutoConnect = true)
         usbRaw.start(lowLatency = newMode == BridgeMode.GAMING_GD)
         if (bt.isConnected()) handleHostConnectedNow()
         refreshRuntime()
@@ -349,6 +349,12 @@ class BridgeEngine(private val app: Application) : RawUsbListener, HostConnectio
 
     override fun onHostOutputReport(ledByte: Int) {
         usbRaw.sendLeds(ledByte)
+    }
+
+    override fun releaseReportBeforeDisconnect(): ByteArray? = synchronized(sendLock) {
+        val report = core.releaseAll() ?: return null
+        core.markSent(report)
+        report
     }
 
     // ---------------------------------------------------------------- raw USB events (reader thread)

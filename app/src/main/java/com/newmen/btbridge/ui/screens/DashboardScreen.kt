@@ -552,7 +552,7 @@ private fun GdCard(engine: BridgeEngine, runtime: RuntimeUiState, settings: Sett
         Spacer(Modifier.height(10.dp))
         BulletRow("Every key-down and key-up goes out immediately. No queue, no smoothing, no debounce.", Pink)
         BulletRow("Raises the USB reader thread priority and keeps the screen awake when the screen setting allows it.", Pink)
-        BulletRow("Sends a release-all report when the keyboard or Bluetooth link drops, so nothing sticks.", Pink)
+        BulletRow("Sends a release-all report when the keyboard unplugs, when the bridge stops, and before switching hosts, so nothing sticks.", Pink)
         BulletRow("Normal mode keeps the same direct path; GD mode adds scheduling priority and screen-awake policy.", Pink)
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {

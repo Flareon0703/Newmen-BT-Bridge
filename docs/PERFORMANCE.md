@@ -42,7 +42,7 @@ Zero latency is impossible. The goal of GD Gaming Mode is the lowest practical l
 - Stored in `LatencyTracker`: 4096-sample ring buffer of nanoseconds.
 - Reported: sample count, average, p50, p95, p99, worst, and total recorded.
 - Recorded only for successful regular reports. Resync, clean-slate and release-all reports are not counted.
-- Not recorded in system-input fallback mode? It is recorded there too, measured from the Android key event to `sendReport()` return.
+- It is also recorded in system-input fallback mode, measured from the Android key event to `sendReport()` return.
 
 **This is not end-to-end latency.** It excludes the keyboard, USB polling, Bluetooth air time and Windows. Expect end-to-end latency to be clearly higher.
 

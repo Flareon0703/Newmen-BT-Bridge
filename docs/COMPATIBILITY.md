@@ -19,7 +19,7 @@ Status for version 1.0.0. This report separates **what the platform documents** 
 | Background HID registration | Foreground service with type `connectedDevice`; AOSP `HidDeviceService` unregisters apps below foreground importance | Foreground service with ongoing notification keeps the registration alive; re-registers if lost | **Pending** |
 | USB permission | `UsbManager.requestPermission` with a mutable PendingIntent | System dialog per keyboard; retried from the dashboard | **Pending** |
 | Android 13 notifications | `POST_NOTIFICATIONS` runtime permission | Requested on first launch; bridge still runs if denied | **Pending** |
-| Bluetooth runtime permissions | `BLUETOOTH_CONNECT`, `BLUETOOTH_SCAN` (never for location) | Requested on first launch; scan optional | **Pending** |
+| Bluetooth runtime permissions | `BLUETOOTH_CONNECT`, `BLUETOOTH_SCAN` (never for location); on Android 11 and lower, `ACCESS_FINE_LOCATION` only when scanning | Requested on first launch; scan optional. On Android 9–11 the app prompts for location at the moment **Scan for PCs** is tapped and never uses it for anything else | **Pending** |
 
 ### Firmware risks on handhelds
 

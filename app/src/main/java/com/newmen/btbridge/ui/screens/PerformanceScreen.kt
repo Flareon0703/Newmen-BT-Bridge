@@ -140,7 +140,7 @@ fun PerformanceScreen(
                 KeyValueRow("From system input fallback", formatCount(stats.systemReports))
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "\"Send failures\" counts reports Bluetooth refused. The bridge sends a release-all report whenever the keyboard or link drops, so no key stays stuck. Keys over the 6-key limit are counted, not silently lost — up to 6 non-modifier keys plus all 8 modifiers are reported at once.",
+                    "\"Send failures\" counts reports Bluetooth refused. The bridge sends a release-all report when the keyboard unplugs, when the bridge stops, and before switching hosts. If the Bluetooth link itself drops, Android closes the HID connection and Windows clears its key state; the bridge resyncs on the next connect. Keys over the 6-key limit are counted, not silently lost — up to 6 non-modifier keys plus all 8 modifiers are reported at once.",
                     color = TextMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp

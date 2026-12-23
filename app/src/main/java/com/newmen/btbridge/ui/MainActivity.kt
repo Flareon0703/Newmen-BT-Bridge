@@ -88,15 +88,17 @@ class MainActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val engine = (application as NewmenApp).engine
         val runtime = engine.runtime.value
-        val handled = super.dispatchKeyEvent(event)
-        KeyInputHub.dispatchFromActivity(event)
-        // In system-input fallback mode, swallow external keyboard events so focused
-        // Compose controls (buttons, switches, lists) do not react to bridged keys.
+        // In system-input fallback mode, swallow external keyboard events before the view
+        // hierarchy sees them, so focused Compose controls (buttons, switches, lists) do
+        // not react to bridged keys.
         if (runtime.running && runtime.inputSource == InputSourceKind.SYSTEM_INPUT &&
             KeyInputHub.isExternalKeyboardEvent(event)
         ) {
+            KeyInputHub.dispatchFromActivity(event)
             return true
         }
+        val handled = super.dispatchKeyEvent(event)
+        KeyInputHub.dispatchFromActivity(event)
         return handled
     }
 }
@@ -123,6 +125,7 @@ private fun BridgeApp(engine: BridgeEngine) {
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var connectMissing by remember { mutableStateOf(false) }
     var scanMissing by remember { mutableStateOf(false) }
+    var locationMissing by remember { mutableStateOf(false) }
     var notificationsMissing by remember { mutableStateOf(false) }
     var accessibilityEnabled by remember { mutableStateOf(false) }
     var autoStartChecked by rememberSaveable { mutableStateOf(false) }
@@ -138,6 +141,9 @@ private fun BridgeApp(engine: BridgeEngine) {
             !isGranted(Manifest.permission.BLUETOOTH_CONNECT)
         scanMissing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             !isGranted(Manifest.permission.BLUETOOTH_SCAN)
+        // Android 11 and lower require location permission for Bluetooth discovery.
+        locationMissing = Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
+            !isGranted(Manifest.permission.ACCESS_FINE_LOCATION)
         notificationsMissing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !isGranted(Manifest.permission.POST_NOTIFICATIONS)
         accessibilityEnabled = BridgeAccessibilityService.isEnabledInSettings(context)
@@ -155,6 +161,15 @@ private fun BridgeApp(engine: BridgeEngine) {
     ) { result ->
         engine.bt.onPermissionsChanged()
         refreshPermissionFlags()
+        if (result.containsKey(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            // Legacy location prompt, asked only when Scan for PCs is tapped on Android 11 and lower.
+            if (result[Manifest.permission.ACCESS_FINE_LOCATION] == true) {
+                snackbar("Location permission granted. Tap “Scan for PCs” again.")
+            } else {
+                snackbar("Bluetooth scanning needs location permission on Android 11 and lower. You can still pair from Windows.")
+            }
+            return@rememberLauncherForActivityResult
+        }
         val connectGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             result[Manifest.permission.BLUETOOTH_CONNECT] == true || isGranted(Manifest.permission.BLUETOOTH_CONNECT)
         if (connectGranted) {
@@ -357,8 +372,20 @@ private fun BridgeApp(engine: BridgeEngine) {
                     onBack = { screen = Screen.DASHBOARD },
                     onRequestDiscoverable = { requestDiscoverable() },
                     onStartDiscovery = {
-                        val ok = engine.bt.startDiscovery()
-                        if (!ok) snackbar(engine.btState.value.lastError ?: "Could not start discovery.")
+                        when {
+                            scanMissing -> {
+                                snackbar("Grant Nearby devices permission first.")
+                                requestBridgePermissions()
+                            }
+                            locationMissing -> {
+                                snackbar("Android needs location permission for Bluetooth scanning on this version. It is not used for anything else.")
+                                permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION))
+                            }
+                            else -> {
+                                val ok = engine.bt.startDiscovery()
+                                if (!ok) snackbar(engine.btState.value.lastError ?: "Could not start discovery.")
+                            }
+                        }
                     },
                     onStopDiscovery = { engine.bt.stopDiscovery() },
                     onConnect = { address -> engine.bt.connect(address) },

@@ -1,6 +1,6 @@
 # Testing report
 
-Status for version 1.0.0 (build date 2026-12-23):
+Status for version 1.0.0 (final rebuild 2026-12-23, after the pre-release review pass):
 
 - **Automated JVM unit tests: passed.** 57 tests, run for both debug and release variants = 114 test executions. 0 failures, 0 errors, 0 skipped.
 - **Release build: passed.** Signed, zipaligned, R8-minified APK produced.
@@ -41,6 +41,17 @@ These prove the state logic does not debounce, delay, coalesce or drop taps. The
 - **Key order in duplicate suppression.** Two reports with the same keys in a different slot order were treated as different states. `BridgeCore.normalize` now sorts key usages into a canonical order, so the same key set always gives the same bytes. Added with `BridgeCoreTest.duplicateReportsAreSuppressedIncludingByteOrder`.
 - **Release-all test flow.** The first version of the release-all test called `releaseAll()` twice without marking the report as sent, which does not match the engine flow. The engine calls `markSent` after a successful send. The test now follows that order.
 
+### Defects found by static review and fixed in the final build
+
+These were found by reading the code (no hardware and no emulator), then fixed and re-verified by the rebuild and the test run above:
+
+- **Manual Disconnect did not stick.** `HidDeviceManager.acquire()` cleared the manual-disconnect flag whenever Device Manager or Compatibility info opened, so auto-connect could reconnect to the saved host. Now only a bridge start (`resumeAutoConnect = true`), Connect, Pair or Reconnect previous clears it.
+- **USB setup blocked the main thread.** Device open, interface claim and control transfers ran on the main thread at bridge start (up to about 2.4 s worst case). They now run on the `usb-hid-control` thread. A failed open or claim retries with bounded backoff (1.5, 3, 6, 12 s), reset by a replug, Grant or Retry.
+- **Release-all gaps and wrong claims.** A release-all report is now also sent (best effort) before a host switch and before a user-initiated Disconnect, in addition to keyboard unplug and bridge stop. README, CHANGELOG, ARCHITECTURE, TROUBLESHOOTING, PERFORMANCE and the Dashboard/Performance text no longer say a report is sent after a Bluetooth link drop or registration loss; they state that Android closes the HID connection and Windows clears its key state.
+- **Fallback keys could reach Compose controls.** `MainActivity.dispatchKeyEvent` called `super` first. External keys are now consumed before the view hierarchy while system-input fallback is active.
+- **Scan for PCs failed on Android 9–11.** Those versions require location permission for Bluetooth discovery, and it was never requested. The app now prompts for it only when **Scan for PCs** is tapped on Android 11 and lower, and says so in INSTALL, PAIRING, COMPATIBILITY and Settings.
+- **Wrong button name and draft text.** The USB permission message now says “Grant” (the real button) and the draft question in PERFORMANCE.md was replaced with the factual statement.
+
 ## Build verification
 
 Command: `./gradlew test assembleRelease` with R8 minification and resource shrinking enabled for release.
@@ -49,8 +60,8 @@ Command: `./gradlew test assembleRelease` with R8 minification and resource shri
 | --- | --- |
 | Gradle result | `BUILD SUCCESSFUL` |
 | APK | `dist/NewmenBTBridge-v1.0.0.apk` |
-| Size | 1,932,084 bytes (about 1.84 MiB) |
-| SHA-256 | `6d6116e2cce6f08eb9817101e4ae55476d93f584a8d0e33cf741ab1bea9eb4d0` |
+| Size | 1,948,468 bytes (about 1.86 MiB) |
+| SHA-256 | `6b273e5e712218f36bc5d9ac4a78a39614899654a226e13655cdfc9f73a24c46` |
 | Zip alignment | `zipalign -c 4`: verification successful |
 | Package | `com.newmen.btbridge`, versionCode 1, versionName 1.0.0 |
 | Min / target / compile SDK | 28 / 34 / 34 |

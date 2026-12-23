@@ -23,7 +23,7 @@ If Windows cannot find the handheld, tap **Make discoverable** again and retry. 
 ## Method B: pair from the handheld
 
 1. On Windows open **Settings → Bluetooth & devices → Add device → Bluetooth** and leave that window open, or put the PC in pairing mode.
-2. On the Retroid, **Device Manager → Nearby hosts → Scan for PCs** (requires Bluetooth scan permission and, on Android 11 and lower, location).
+2. On the Retroid, **Device Manager → Nearby hosts → Scan for PCs** (requires Bluetooth scan permission; on Android 11 and lower the app prompts for location permission here, because Android requires it for Bluetooth scanning).
 3. Tap **Pair** on the PC. Confirm the pairing code on both sides. Windows must also accept the device.
 4. The app connects automatically after pairing. If not, tap **Connect** on the saved host.
 

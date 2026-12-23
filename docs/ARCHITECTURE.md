@@ -42,7 +42,7 @@ BridgeEngine.onSystemKey → SystemKeySource (Android key code → HID usage →
 ## Threading model
 
 - **USB reader thread** (`UsbSession`): owns `UsbRequest` and calls `BridgeEngine.onRawReport` directly. In GD Gaming Mode its priority is `THREAD_PRIORITY_URGENT_AUDIO`. It calls `BluetoothHidDevice.sendReport` itself, so a report never waits in an application queue.
-- **USB control thread** (`usb-hid-control`): control transfers (SET_PROTOCOL, GET_DESCRIPTOR, SET_REPORT for LEDs), so the reader is not blocked by control traffic.
+- **USB control thread** (`usb-hid-control`): device open, interface claim, control transfers (SET_PROTOCOL, GET_DESCRIPTOR, SET_IDLE, SET_REPORT for LEDs), and the backoff retries after a failed open or claim (1.5, 3, 6, 12 s, then it waits for Grant, a replug or Retry). The main thread never blocks on USB I/O, and the reader is not blocked by control traffic.
 - **Bluetooth callback thread** (`hid-callback`): stack callbacks; re-posted to the main thread for state changes.
 - **Main thread**: state machines for Bluetooth registration/connection/reconnect, UI state flows, retry runnable after send failure.
 - `BridgeCore` and `LatencyTracker` are synchronized; the engine serialises transmission with `sendLock` so state tracking and the send order agree.
@@ -52,7 +52,7 @@ BridgeEngine.onSystemKey → SystemKeySource (Android key code → HID usage →
 - Normalisation copies the modifier byte, clears the reserved byte, drops zero and duplicate key slots, sorts key usages into a canonical order (the same key set always gives the same bytes), and turns rollover values 1–3 into a released key state.
 - `BridgeCore` compares each normalised report with the **last state the host acknowledged**. Byte-identical reports are suppressed as duplicates. Any state change is returned immediately. Rapid taps are alternating states, so they are never suppressed; a held key produces identical repeats, which are suppressed (the host already has that state).
 - On host connect: send an all-zero report first, then the current physical state if keys are held (for example a key held while Bluetooth reconnected).
-- On keyboard unplug, link drop, stop, or registration loss: send an all-zero report if the host last saw a non-zero state. Bluetooth registration is only released after the release-all report.
+- Release-all (an all-zero report, sent only if the host last acknowledged a non-zero state): on keyboard unplug, on bridge stop (before the HID app is unregistered), on a manual Disconnect, and before switching to a different host (best effort). On a Bluetooth link drop or HID registration loss the link is already gone and no report can be sent: Android tears the HID connection down, Windows clears its key state, and the bridge sends a clean-slate report on the next connect.
 - Send failure: immediate one-time retry; if it still fails, the physical state is retried up to 5 times at 40 ms intervals on the main thread. The host's last acknowledged state is kept, so a later change is never lost.
 - Rollover (`ErrorRollOver`, usages 1–3) releases all keys and is counted. Malformed short reports are rejected and counted.
 
@@ -61,6 +61,7 @@ BridgeEngine.onSystemKey → SystemKeySource (Android key code → HID usage →
 - `BluetoothHidDevice` API 28+. SDP: name `Newmen BT Bridge`, subclass `SUBCLASS1_KEYBOARD`, 63-byte standard boot keyboard descriptor (report ID 0, 8 modifier bits, reserved byte, 5 LED output bits + padding, 6-byte key array).
 - Profile proxy acquisition has a 5 s timeout; registration has an 8 s timeout. Both retry with backoff and set `HidRegStatus` (`IDLE`, `ACQUIRING_PROXY`, `REGISTERING`, `REGISTERED`, `UNAVAILABLE`, `ERROR`) for the UI.
 - Registration owners are reference counted: `service` while the bridge runs, `deviceManager` while Device Manager is open, `compatibility` while Compatibility info is open. The last owner to release unregisters the app.
+- A manual **Disconnect** stays in force until the user taps Connect, Pair, Reconnect previous, or starts the bridge again. Opening Device Manager or Compatibility info takes a registration owner but never re-enables auto-connect.
 - Connect timeout 12 s; reconnect backoff 1, 2, 4, 8, 15, 30 s; registration retry backoff 0.5, 1, 2, 4, 8, 15 s; proxy retry backoff 3, 6, 12, 20 s.
 - Discovery uses `ACTION_FOUND`; pairing uses `createBond()`; discoverable mode uses `ACTION_REQUEST_DISCOVERABLE` (300 s). A device that bonds during the discoverable window is connected automatically.
 
