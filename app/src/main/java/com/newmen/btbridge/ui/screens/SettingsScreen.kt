@@ -22,6 +22,8 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +75,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val notificationsGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    val updateState by engine.updater.state.collectAsStateWithLifecycle()
 
     ScreenContainer {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -192,6 +195,74 @@ fun SettingsScreen(
                     Spacer(Modifier.height(4.dp))
                     Text("No diagnostic events recorded yet.", color = TextMuted, fontSize = 12.sp)
                 }
+            }
+
+            // Updates from GitHub Releases
+            AppCard(accent = Cyan) {
+                SectionTitle("Updates", color = Cyan)
+                ToggleRow(
+                    title = "Check for updates at launch",
+                    description = "Asks GitHub Releases for a newer version when the app opens. Uses only the public project repository; no account and no paid service.",
+                    checked = settings.autoCheckUpdates,
+                    onCheckedChange = { value -> engine.settings.update { it.copy(autoCheckUpdates = value) } }
+                )
+                Spacer(Modifier.height(4.dp))
+                KeyValueRow("Installed version", BuildConfig.VERSION_NAME)
+                val release = updateState.release
+                KeyValueRow(
+                    "Latest release",
+                    when {
+                        updateState.checking -> "Checking…"
+                        release != null -> release.versionName
+                        else -> "Not checked"
+                    },
+                    if (updateState.updateAvailable) Mint else TextPrimary
+                )
+                if (updateState.updateAvailable && release != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Version ${release.versionName} is available on GitHub (${release.tagName}).",
+                        color = Mint,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                updateState.message?.let { message ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(message, color = TextSecondary, fontSize = 12.sp, lineHeight = 16.sp)
+                }
+                updateState.error?.let { error ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(error, color = Amber, fontSize = 12.sp, lineHeight = 16.sp)
+                }
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GhostButton(
+                        if (updateState.checking) "Checking…" else "Check now",
+                        onClick = { engine.updater.check() },
+                        enabled = !updateState.checking && !updateState.downloading,
+                        color = Cyan
+                    )
+                    if (updateState.updateAvailable) {
+                        GhostButton(
+                            if (updateState.downloading) "Downloading…" else "Download and install",
+                            onClick = { engine.updater.downloadAndInstall() },
+                            enabled = !updateState.downloading,
+                            color = Mint
+                        )
+                    }
+                    GhostButton("Release page", onClick = { engine.updater.openReleasePage() }, color = TextPrimary)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "The update APK is downloaded from the GitHub release and handed to Android's installer. Android asks you to allow “Install unknown apps” for Newmen BT Bridge the first time. The app never installs anything silently.",
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp
+                )
             }
 
             // Permissions and system access

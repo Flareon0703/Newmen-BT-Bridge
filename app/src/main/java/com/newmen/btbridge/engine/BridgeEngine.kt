@@ -23,6 +23,7 @@ import com.newmen.btbridge.usb.RawUsbListener
 import com.newmen.btbridge.usb.UsbRawManager
 import com.newmen.btbridge.usb.RawUsbUiState
 import com.newmen.btbridge.usb.UsbCandidateInfo
+import com.newmen.btbridge.update.UpdateManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.atomic.AtomicLong
@@ -93,6 +94,7 @@ class BridgeEngine(private val app: Application) : RawUsbListener, HostConnectio
 
     val usbRaw = UsbRawManager(app, settings, this)
     val bt = HidDeviceManager(app, settings, this).also { it.lastReportProvider = { core.lastSentReport() } }
+    val updater = UpdateManager(app)
 
     val btState: StateFlow<BluetoothUiState> get() = bt.state
     val usbRawState: StateFlow<RawUsbUiState> get() = usbRaw.state
@@ -223,6 +225,15 @@ class BridgeEngine(private val app: Application) : RawUsbListener, HostConnectio
     }
 
     fun retryUsb() = usbRaw.retry()
+
+    /**
+     * True while the bridge runs. The optional accessibility filter then consumes
+     * external keyboard events before Android's shortcut handling so Win and
+     * Alt+Tab reach the host instead of opening the Android app switcher.
+     * In USB direct mode Android normally never sees the keys; if it still does,
+     * consuming the duplicate copy is harmless.
+     */
+    fun shouldAccessibilityConsumeKeys(): Boolean = running && activeSource != InputSourceKind.NONE
 
     /** Screen-awake policy used by the UI. */
     fun shouldKeepScreenOn(current: SettingsData = settings.current): Boolean {

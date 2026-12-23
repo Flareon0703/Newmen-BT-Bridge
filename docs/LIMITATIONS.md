@@ -1,6 +1,6 @@
 # Known limitations
 
-These are honest limits of version 1.0.0. Items marked **pending** need physical hardware validation on a Retroid Pocket 4 Pro and a Windows PC.
+These are honest limits of version 1.0.1. Items marked **pending** need physical hardware validation on a Retroid Pocket 4 Pro and a Windows PC.
 
 ## Hardware and firmware
 
@@ -20,7 +20,9 @@ These are honest limits of version 1.0.0. Items marked **pending** need physical
 
 - **Raw USB capture detaches Android's keyboard driver.** While the bridge runs in USB direct mode, keys go to the PC, not to Android. Android apps on the handheld do not receive them. This is intentional; it is what makes background operation possible without root.
 - **Raw USB capture needs the keyboard's HID interface.** Keyboards with unusual composite descriptors fall back to the descriptor parser, which understands keyboard key arrays and NKRO bitmaps. If neither matches, the bridge falls back to system input.
-- **Fallback capture is limited.** Foreground capture only works while the app is visible. The optional accessibility service captures keys system-wide, but Android also reacts to the keys (for example Back or Home), so keep the app in front. The accessibility service never consumes keys and never stores or logs key identities.
+- **Fallback capture and Android shortcuts.** Foreground capture only works while the app is visible, and Android's system dispatcher handles Alt+Tab and the Windows/Meta key before a normal app receives them. The optional accessibility service captures keys system-wide; while the bridge runs it consumes external key events after forwarding, so Android does not open its app switcher on Alt+Tab and does not act on the Windows key. When the bridge is stopped, keys pass through to Android normally. Android still handles power and volume keys first. See [SHORTCUTS.md](SHORTCUTS.md).
+- **Windows key lock on some keyboards.** Some gaming keyboards (GM326 family included) can disable the Windows key in the keyboard itself (often Fn+Win). The bridge forwards the GUI modifier unchanged; check the keyboard lock if Win does nothing in USB direct mode.
+- **Boot keyboard report limits.** A combined NKRO descriptor bitmap is supported, but the Bluetooth report is still the standard boot report: 8 modifier bits, 6 key slots, no report IDs other than 0.
 - **Some keys cannot be bridged in fallback mode.** Android's system keys (Home, Back, Power, volume, gamepad buttons) have no HID equivalent and are ignored. Keyboard keys (letters, digits, modifiers, F1–F12, arrows, nav cluster, numpad, punctuation) are mapped.
 - **Built-in handheld controls are ignored.** Only external hardware keyboards (not virtual devices, not the handheld's own gamepad/buttons) are bridged.
 
@@ -34,6 +36,7 @@ These are honest limits of version 1.0.0. Items marked **pending** need physical
 
 ## Latency
 
+- **Version 1.0.1 changes do not touch the USB hot path.** The accessibility consume decision and the event inspector run outside the USB reader path. The descriptor parser change runs once at open time. End-to-end latency after 1.0.1 is **pending** hardware measurement; the last reported user figure was a 4.65 ms median end-to-end on 1.0.0.
 - **Zero latency is impossible.** Bluetooth radio transmission, scheduling, USB polling (the keyboard's own report interval), and Windows HID processing add delay that the app cannot remove.
 - **The in-app latency figure is internal processing only.** It measures input arrival to `sendReport()` return, on the reader thread. It is not end-to-end latency. End-to-end latency needs external measurement (see [PERFORMANCE.md](PERFORMANCE.md)) and is **pending** on physical hardware.
 - **GD Gaming Mode is a priority and policy mode, not a different protocol.** It raises the USB reader thread to urgent-audio priority and keeps the screen on. The report path is the same direct, zero-buffer path in both modes.

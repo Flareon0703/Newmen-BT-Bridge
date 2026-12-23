@@ -28,6 +28,15 @@ class HidDescriptorParserTest {
         0xC0
     )
 
+    // A single NKRO bitmap that covers usages 0x00..0xE7, including the modifier
+    // usages 0xE0..0xE7 (no separate modifier byte).
+    private val combinedBitmapDescriptor = bytesOf(
+        0x05, 0x01, 0x09, 0x06, 0xA1, 0x01,
+        0x05, 0x07, 0x19, 0x00, 0x29, 0xE7,
+        0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0xE8, 0x81, 0x02,
+        0xC0
+    )
+
     private val mouseDescriptor = bytesOf(
         0x05, 0x01, 0x09, 0x02, 0xA1, 0x01,
         0x09, 0x01, 0xA1, 0x00, 0x05, 0x09,
@@ -146,6 +155,26 @@ class HidDescriptorParserTest {
         val conversion = HidDescriptorParser.toBootReport(layout, raw)!!
         assertEquals(6, BootReport.keys(conversion.report).size)
         assertEquals(2, conversion.overflowKeys)
+    }
+
+    @Test
+    fun combinedBitmapMapsGuiAndModifiersToModifierByte() {
+        val layout = HidDescriptorParser.parse(combinedBitmapDescriptor)
+        assertNotNull(layout)
+        layout!!
+        assertEquals(-1, layout.modifierBitOffset)
+        assertEquals(29, layout.payloadBytes)
+        val raw = ByteArray(29)
+        // Usage 0x04 (A): byte 0, bit 4.
+        raw[0] = (1 shl 4).toByte()
+        // Usages 0xE3 (Left GUI, bit 227 -> byte 28 bit 3) and 0xE7 (Right GUI, byte 28 bit 7).
+        raw[28] = ((1 shl 3) or (1 shl 7)).toByte()
+        val conversion = HidDescriptorParser.toBootReport(layout, raw)
+        assertNotNull(conversion)
+        conversion!!
+        assertEquals((Hid.MOD_LGUI or Hid.MOD_RGUI).toByte(), conversion.report[0])
+        assertEquals(listOf(Hid.USAGE_A), BootReport.keys(conversion.report))
+        assertFalse(conversion.rollover)
     }
 
     @Test

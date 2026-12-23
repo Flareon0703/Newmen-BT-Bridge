@@ -1,56 +1,70 @@
 # Testing report
 
-Status for version 1.0.0 (final rebuild 2026-12-23, after the pre-release review pass):
+Status for version 1.0.1 (build 2026-12-23):
 
-- **Automated JVM unit tests: passed.** 57 tests, run for both debug and release variants = 114 test executions. 0 failures, 0 errors, 0 skipped.
+- **Automated JVM unit tests: passed.** 64 tests, run for both debug and release variants = 128 test executions. 0 failures, 0 errors, 0 skipped.
 - **Release build: passed.** Signed, zipaligned, R8-minified APK produced.
 - **APK verification: passed.** Signature, package name, versions, permissions and dex classes checked (details below).
-- **Physical hardware testing: pending.** No Retroid Pocket 4 Pro or Bluetooth host was available in the build environment. Follow [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md).
+- **Physical hardware testing: pending.** No Retroid Pocket 4 Pro, Newmen GM326 or Bluetooth/Windows host was available in the build environment. The 1.0.1 shortcut fixes, the auto update download/install flow and the latency baseline re-measurement are **not yet verified on hardware**. Follow [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md) and [SHORTCUTS.md](SHORTCUTS.md).
 
-No automated test result below is a substitute for hardware validation. Nothing that needs a real USB keyboard, a real Bluetooth radio or Windows was tested.
+No automated test result below is a substitute for hardware validation. Nothing that needs a real USB keyboard, a real Bluetooth radio, Windows or a live GitHub download was tested.
 
 ## Automated unit tests
 
 Command: `./gradlew test` (JDK 17, Android SDK platform 34, build-tools 34.0.0).
 
-| Test class | Tests | What it covers |
+| Test class | Tests (1.0.1) | What it covers |
 | --- | --- | --- |
-| `BridgeCoreTest` | 19 | Host connect clean-slate report; held-key resync after reconnect; key-down/key-up pass-through; 500 rapid Space taps (1000 state changes, none dropped or coalesced); long hold with repeated identical reports; modifier down/up independently of held keys; six simultaneous keys; duplicate suppression including different key slot order; reserved byte and duplicate slot normalisation; more than six keys reduced to six without corruption; rollover error releases keys; malformed short report rejected; nothing sent while no host is connected; release-all on unplug only when needed; disconnect/connect resync; retry after send failure; last-sent report for GET_REPORT; counter reset keeps state; function and numpad usages unchanged. |
-| `HidDescriptorParserTest` | 11 | Standard 63-byte boot keyboard descriptor parse; boot packet conversion without loss; rollover detection; short packet rejection; report ID 1 descriptor parse and conversion, wrong ID rejection, short payload rejection; NKRO bitmap descriptor parse (16-byte payload); NKRO bitmap conversion with modifiers; NKRO overflow counted; mouse/empty/truncated descriptors return null; layout without array or bitmap rejects conversion; oversized array reduced with overflow count. |
-| `AndroidKeyMapperTest` | 5 | Letter and digit mapping; F1–F12, arrows, nav cluster, numpad, Enter/Esc/Space/Tab; separate left/right modifiers; unsupported keys (volume, Home, Back, gamepad buttons) return null; readable key names. |
-| `SystemKeySourceTest` | 6 | Press/release boot reports; repeat and unknown keys ignored; modifier combinations; 300 rapid taps alternating reports; release-all once; seventh key counted as overflow. |
+| `BridgeCoreTest` | 20 | 1.0.0 cases (see below) plus **Windows-key and shortcut reports**: Left GUI bit (`0x08`), Right GUI bit (`0x80`), Win+R report with modifier and key in one report, modifier held while the key releases, all eight modifiers at once with Tab, key-down counting. |
+| `HidDescriptorParserTest` | 12 | 1.0.0 cases plus **combined NKRO bitmap**: a single bitmap covering usages `0x00..0xE7` maps `0xE0..0xE7` bits to the modifier byte (Left GUI and Right GUI preserved) while key usages still convert. |
+| `SystemKeySourceTest` | 7 | 1.0.0 cases plus **Windows key and Alt+Tab combinations**: Meta_L → `0x08`, Win+R, Alt+Tab key sequence, Meta_R → `0x80`, Ctrl+Shift+Esc, Alt+F4, all released cleanly. |
+| `UpdateParserTest` | 4 | GitHub "latest release" JSON parsing: tag name, HTML URL, APK asset URL, notes; release without an APK asset; missing/empty tag rejected; numeric version comparison (`1.0.0 < 1.0.1`, `1.0.9 < 1.0.10`, `"v"` prefix, equal/older). |
+| `AndroidKeyMapperTest` | 5 | Letter and digit mapping; F1–F12, arrows, nav cluster, numpad, Enter/Esc/Space/Tab; separate left/right modifiers including Meta → Left/Right GUI; unsupported keys return null; readable key names. |
 | `LatencyTrackerTest` | 7 | Empty snapshot; percentiles against a known 1–100 ms distribution; ring buffer wrap keeps newest samples; single sample; negative sample ignored; reset; 4096-sample window bound. |
 | `BootReportTest` | 9 | Modifiers listed before keys; empty report; zero slots ignored; diff reports release before press; identical reports empty diff; modifier release diff; readable describe; usage names; descriptor is 63 bytes with expected start and end. |
-| **Total** | **57** | Run twice (debug and release unit test tasks): **114 executions, 0 failed, 0 skipped, 0 errors**. |
+| **Total** | **64** | Run twice (debug and release unit test tasks): **128 executions, 0 failed, 0 skipped, 0 errors**. |
 
 Result files: `app/build/test-results/testDebugUnitTest/` and `testReleaseUnitTest/` (JUnit XML, generated by Gradle).
 
+### 1.0.0 case coverage (still passing)
+
+- `BridgeCoreTest`: host connect clean-slate report; held-key resync after reconnect; key-down/key-up pass-through; 500 rapid Space taps (1000 state changes, none dropped or coalesced); long hold with repeated identical reports; modifiers down/up independently of held keys; six simultaneous keys; duplicate suppression including different key slot order; reserved byte and duplicate slot normalisation; more than six keys reduced to six; rollover releases keys; malformed short report rejected; nothing sent without a host; release-all on unplug only when needed; disconnect/connect resync; retry after send failure; last-sent report for GET_REPORT; counter reset keeps state; function and numpad usages unchanged.
+- `HidDescriptorParserTest`: standard 63-byte boot descriptor; boot packet conversion; rollover; short packet; report ID 1 descriptor; NKRO bitmap parse and conversion; NKRO overflow; mouse/empty/truncated descriptors rejected; layout without array or bitmap; oversized array overflow.
+- `SystemKeySourceTest`: press/release reports; repeat and unknown keys ignored; modifier combinations; 300 rapid taps; release-all once; seventh key overflow.
+
 ### Geometry Dash-style tapping in the automated tests
 
-Geometry Dash tapping is a rapid alternation of key-down and key-up on one key, often faster than 10 taps per second. The tests simulate this without timing assumptions:
-
-- `BridgeCoreTest.rapidGeometryDashTappingIsNeverDroppedOrCoalesced`: 500 down/up pairs = 1000 state changes through `BridgeCore`. Every one produced a report to send; duplicate counter stayed 0; key-down and key-up counters were exactly 500 each.
+- `BridgeCoreTest.rapidGeometryDashTappingIsNeverDroppedOrCoalesced`: 500 down/up pairs = 1000 state changes, every one produced a report; duplicate counter 0; 500 key-down and 500 key-up.
 - `SystemKeySourceTest.rapidTappingProducesAlternatingReports`: 300 taps through the Android key event fallback path.
 - Long holds and key repeats: `BridgeCoreTest.longHoldSendsNothingExtraUntilRelease` and `SystemKeySourceTest.keyRepeatAndUnknownKeysAreIgnored`.
 
-These prove the state logic does not debounce, delay, coalesce or drop taps. They do not measure latency or prove behaviour on the Android Bluetooth stack. That needs the hardware validation run.
+These prove the state logic does not debounce, delay, coalesce or drop taps. They do not measure latency or prove behaviour on the Android Bluetooth stack.
 
-### Defects found and fixed by these tests
+## Defects found and fixed
 
-- **HID descriptor parser tag mix-up.** The parser treated main-item tag 0xB as Collection and 0xA as Feature. In the HID spec Collection is 0xA and Feature is 0xB. Every descriptor parse returned null. Found by `HidDescriptorParserTest`; fixed in `HidDescriptorParser.kt`.
-- **Key order in duplicate suppression.** Two reports with the same keys in a different slot order were treated as different states. `BridgeCore.normalize` now sorts key usages into a canonical order, so the same key set always gives the same bytes. Added with `BridgeCoreTest.duplicateReportsAreSuppressedIncludingByteOrder`.
-- **Release-all test flow.** The first version of the release-all test called `releaseAll()` twice without marking the report as sent, which does not match the engine flow. The engine calls `markSent` after a successful send. The test now follows that order.
+### Version 1.0.1 (Windows key, Alt+Tab, modifiers)
 
-### Defects found by static review and fixed in the final build
+- **Windows key consumed by Android in system-input fallback.** Android's `PhoneWindowManager` handles Meta/GUI before a normal app receives it. Fix: the optional accessibility filter now consumes external key events while the bridge runs, after forwarding them. `BridgeCore`/`SystemKeySource` tests confirm the GUI bits and combinations are generated correctly. Hardware confirmation pending.
+- **Alt+Tab opened the Retroid app switcher.** Same cause: Android handled Alt+Tab before the app. Fix as above; Alt+Tab down/up forwarded as Left Alt + Tab and consumed before Android's shortcut handler. Without the accessibility filter, the limitation is documented (normal app cannot override it on Android 13 without root). Hardware confirmation pending.
+- **Combined NKRO bitmap dropped modifier usages.** `HidDescriptorParser` filtered bitmap usages to `0x04..0xDF`, dropping `0xE0..0xE7` when a keyboard's single bitmap carried modifiers. Fix: bitmap usages `0xE0..0xE7` now set the matching modifier bit; test added.
+- **No visibility into intercepted events.** Added the Keyboard event inspector (key, down/up, modifier byte, HID report, forwarding status) and the Shortcut compatibility report, with banners that state when Android may intercept Win/Alt+Tab instead of falsely showing success.
+- **One test expectation corrected during the build.** The new GUI test first expected 10 key-down events; the correct count is 11 (Left GUI, R, Right GUI, then 7 new modifier bits and Tab). The test was corrected; the code was not changed for this.
 
-These were found by reading the code (no hardware and no emulator), then fixed and re-verified by the rebuild and the test run above:
+### Version 1.0.0 (found by tests and static review before first release)
 
-- **Manual Disconnect did not stick.** `HidDeviceManager.acquire()` cleared the manual-disconnect flag whenever Device Manager or Compatibility info opened, so auto-connect could reconnect to the saved host. Now only a bridge start (`resumeAutoConnect = true`), Connect, Pair or Reconnect previous clears it.
-- **USB setup blocked the main thread.** Device open, interface claim and control transfers ran on the main thread at bridge start (up to about 2.4 s worst case). They now run on the `usb-hid-control` thread. A failed open or claim retries with bounded backoff (1.5, 3, 6, 12 s), reset by a replug, Grant or Retry.
-- **Release-all gaps and wrong claims.** A release-all report is now also sent (best effort) before a host switch and before a user-initiated Disconnect, in addition to keyboard unplug and bridge stop. README, CHANGELOG, ARCHITECTURE, TROUBLESHOOTING, PERFORMANCE and the Dashboard/Performance text no longer say a report is sent after a Bluetooth link drop or registration loss; they state that Android closes the HID connection and Windows clears its key state.
-- **Fallback keys could reach Compose controls.** `MainActivity.dispatchKeyEvent` called `super` first. External keys are now consumed before the view hierarchy while system-input fallback is active.
-- **Scan for PCs failed on Android 9–11.** Those versions require location permission for Bluetooth discovery, and it was never requested. The app now prompts for it only when **Scan for PCs** is tapped on Android 11 and lower, and says so in INSTALL, PAIRING, COMPATIBILITY and Settings.
-- **Wrong button name and draft text.** The USB permission message now says “Grant” (the real button) and the draft question in PERFORMANCE.md was replaced with the factual statement.
+- **HID descriptor parser tag mix-up** (Collection 0xA vs Feature 0xB); fixed.
+- **Key order in duplicate suppression**; `BridgeCore.normalize` now sorts key usages.
+- **Manual Disconnect did not stick**; only a deliberate start/connect clears it.
+- **USB setup blocked the main thread**; moved to `usb-hid-control` with bounded backoff.
+- **Release-all gaps**; release-all also before host switch and manual Disconnect; docs corrected for link-drop behaviour.
+- **Fallback keys could reach Compose controls**; consumed before the view hierarchy.
+- **Scan for PCs failed on Android 9–11**; prompts location permission only when scanning on those versions.
+
+## What is new and NOT unit-tested
+
+- `UpdateManager`: HTTPS call to GitHub Releases API, redirect handling, APK download to app files, `FileProvider` URI, Android installer launch, unknown-sources settings redirect. The pure version/JSON logic is unit-tested (`UpdateParserTest`); the network and installer flow need a device (HARDWARE_VALIDATION I1–I4).
+- `BridgeAccessibilityService` consumption (`return true` while running): needs a device to confirm the accessibility filter receives Alt+Tab/Meta on the Retroid firmware and that the Android app switcher stays closed.
+- UI additions (event inspector rows, shortcut compatibility card, Updates card) compiled and passed lint-vital, but were not viewed on a device.
 
 ## Build verification
 
@@ -59,20 +73,21 @@ Command: `./gradlew test assembleRelease` with R8 minification and resource shri
 | Item | Result |
 | --- | --- |
 | Gradle result | `BUILD SUCCESSFUL` |
-| APK | `dist/NewmenBTBridge-v1.0.0.apk` |
-| Size | 1,948,468 bytes (about 1.86 MiB) |
-| SHA-256 | `6b273e5e712218f36bc5d9ac4a78a39614899654a226e13655cdfc9f73a24c46` |
+| APK | `dist/NewmenBTBridge-v1.0.1.apk` |
+| Size | 1,965,384 bytes (about 1.87 MiB) |
+| SHA-256 | `613adb56d5064124dbe008a5e128b0db4f51770f61c54f1d06768eafd3560e67` |
 | Zip alignment | `zipalign -c 4`: verification successful |
-| Package | `com.newmen.btbridge`, versionCode 1, versionName 1.0.0 |
+| Package | `com.newmen.btbridge`, versionCode 2, versionName 1.0.1 |
 | Min / target / compile SDK | 28 / 34 / 34 |
 | Application label | `Newmen BT Bridge` |
 | Launchable activity | `com.newmen.btbridge.ui.MainActivity` |
 | Required features | `android.hardware.usb.host`, `android.hardware.bluetooth` |
-| Permissions in APK | `BLUETOOTH` (maxSdk 30), `BLUETOOTH_ADMIN` (maxSdk 30), `BLUETOOTH_CONNECT`, `BLUETOOTH_SCAN` (neverForLocation), `ACCESS_FINE_LOCATION` (maxSdk 30), `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE`, `POST_NOTIFICATIONS`, and AndroidX's internal `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` |
+| Permissions in APK | `BLUETOOTH` (maxSdk 30), `BLUETOOTH_ADMIN` (maxSdk 30), `BLUETOOTH_CONNECT`, `BLUETOOTH_SCAN` (neverForLocation), `ACCESS_FINE_LOCATION` (maxSdk 30), `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE`, `POST_NOTIFICATIONS`, `INTERNET`, `REQUEST_INSTALL_PACKAGES`, and AndroidX's internal `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` |
 | Signature scheme | APK Signature Scheme v2: verified (v1 and v3 not set; Android 7+ accepts v2) |
 | Signer | `CN=Newmen BT Bridge, OU=Open Source, O=Newmen BT Bridge, C=GB`, RSA 2048 |
 | Certificate SHA-256 | `d29daa33af0d63e9499cac0469beb2bf1315931f574762e54b47df5335c24c04` |
-| R8 result | One `classes.dex` (about 1.75 MB). Manifest components `MainActivity`, `BridgeService`, `BridgeAccessibilityService`, `NewmenApp` are present in the dex. Unused code and the unused icons from `material-icons-extended` are removed. |
+| R8 result | One `classes.dex` (1,777,304 bytes). Manifest components `MainActivity`, `BridgeService`, `BridgeAccessibilityService`, `NewmenApp` and `androidx.core.content.FileProvider` are present in the dex. Internal update classes may be renamed by R8; they are called directly from app code. |
+| Size change vs 1.0.0 | +16,916 bytes (FileProvider, update check/download, inspector and update UI). |
 
 Verification tools: `apksigner verify --verbose --print-certs`, `zipalign -c -v 4`, `aapt2 dump badging`, `dexdump` (all from Android SDK build-tools 34.0.0), and Gradle 8.7 with AGP 8.5.2 and Kotlin 2.0.21.
 
@@ -82,14 +97,13 @@ These items need a real device and host and are **pending**:
 
 - USB permission dialog, interface claim and raw interrupt-IN reads with a Newmen GM326.
 - Bluetooth HID Device proxy, SDP registration, pairing with Windows, Windows keyboard recognition.
-- Actual key delivery to Windows, LEDs, pairing from Windows, discovery scan, auto-connect and reconnect.
+- Actual key delivery to Windows, Win key/combinations, Alt+Tab, LEDs, pairing from Windows, discovery scan, auto-connect and reconnect ([SHORTCUTS.md](SHORTCUTS.md), hardware steps H1–H10).
 - Foreground service lifetime under Android 13, Doze and battery optimisation.
-- Compose UI rendering on the Retroid display (small landscape screen and wide layout), navigation, snackbars, permission dialogs.
-- Accessibility fallback capture while other apps are in front.
-- Internal processing time and end-to-end latency on the handheld (see [PERFORMANCE.md](PERFORMANCE.md)).
+- Compose UI rendering on the Retroid display, navigation, snackbars, permission dialogs, the new inspector and Updates screen.
+- Accessibility filter consuming Alt+Tab/Meta on the Retroid firmware while the bridge runs (and passing keys through when stopped).
+- Auto update network request, APK download and Android installer flow (steps I1–I4).
+- Internal processing time and end-to-end latency on the handheld (see [PERFORMANCE.md](PERFORMANCE.md)); the last user-reported median of 4.65 ms (v1.0.0) has not yet been re-measured for 1.0.1.
 - Geometry Dash gameplay.
-
-An emulator was not used to claim any of the above: standard Android emulators do not provide real USB host keyboard capture or a Bluetooth HID Device role, so they cannot validate the bridge path. The UI is simple Compose Material 3 code and compiled cleanly, but it has not been viewed on a device.
 
 ## Reproduce these checks
 

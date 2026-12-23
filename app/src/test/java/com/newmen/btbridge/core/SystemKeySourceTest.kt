@@ -142,6 +142,47 @@ class SystemKeySourceTest {
     }
 
     @Test
+    fun windowsKeyAndAltTabCombinationsAreForwarded() {
+        val source = SystemKeySource()
+        // Win down: Left GUI bit.
+        val win = source.onKey(AndroidKeyMapper.KEYCODE_META_LEFT, down, 0)!!
+        assertEquals(0x08, win[0].toInt() and 0xFF)
+        // Win+R (KEYCODE_R = 46, HID usage 0x15).
+        val winR = source.onKey(46, down, 0)!!
+        assertEquals(Hid.MOD_LGUI, winR[0].toInt() and 0xFF)
+        assertEquals(listOf(0x15), BootReport.keys(winR))
+        assertNotNull(source.onKey(46, up, 0))
+        val winUp = source.onKey(AndroidKeyMapper.KEYCODE_META_LEFT, up, 0)!!
+        assertTrue(BootReport.isZero(winUp))
+
+        // Alt+Tab: both events forwarded with the modifier state intact.
+        source.onKey(AndroidKeyMapper.KEYCODE_ALT_LEFT, down, 0)
+        val altTab = source.onKey(AndroidKeyMapper.KEYCODE_TAB, down, 0)!!
+        assertEquals(Hid.MOD_LALT, altTab[0].toInt() and 0xFF)
+        assertEquals(listOf(Hid.USAGE_TAB), BootReport.keys(altTab))
+        assertNotNull(source.onKey(AndroidKeyMapper.KEYCODE_TAB, up, 0))
+        val altUp = source.onKey(AndroidKeyMapper.KEYCODE_ALT_LEFT, up, 0)!!
+        assertTrue(BootReport.isZero(altUp))
+
+        // Right GUI is separate and uses the high modifier bit.
+        val rwin = source.onKey(AndroidKeyMapper.KEYCODE_META_RIGHT, down, 0)!!
+        assertEquals(0x80, rwin[0].toInt() and 0xFF)
+        source.onKey(AndroidKeyMapper.KEYCODE_META_RIGHT, up, 0)
+
+        // Ctrl+Shift+Esc and Alt+F4 use the same generic modifier path.
+        source.onKey(AndroidKeyMapper.KEYCODE_CTRL_LEFT, down, 0)
+        source.onKey(AndroidKeyMapper.KEYCODE_SHIFT_LEFT, down, 0)
+        val cse = source.onKey(AndroidKeyMapper.KEYCODE_ESCAPE, down, 0)!!
+        assertEquals((Hid.MOD_LCTRL or Hid.MOD_LSHIFT).toInt(), cse[0].toInt() and 0xFF)
+        assertEquals(listOf(Hid.USAGE_ESCAPE), BootReport.keys(cse))
+        source.releaseAll()
+        source.onKey(AndroidKeyMapper.KEYCODE_ALT_LEFT, down, 0)
+        val altF4 = source.onKey(AndroidKeyMapper.KEYCODE_F1 + 3, down, 0)!!
+        assertEquals(Hid.MOD_LALT, altF4[0].toInt() and 0xFF)
+        assertEquals(listOf(Hid.USAGE_F1 + 3), BootReport.keys(altF4))
+    }
+
+    @Test
     fun seventhKeyIsCountedAsOverflow() {
         val source = SystemKeySource()
         val codes = listOf(29, 30, 31, 32, 33, 34, 35) // A..G

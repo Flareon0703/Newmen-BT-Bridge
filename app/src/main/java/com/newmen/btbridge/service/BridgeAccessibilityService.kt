@@ -15,8 +15,11 @@ import com.newmen.btbridge.input.KeyInputHub
  * delivers hardware key events system-wide, including while the bridge app is
  * not the focused window. It is only needed if raw USB capture is unavailable.
  *
- * Events are never consumed, stored, or logged. They are forwarded only while
- * the bridge is running in system-input mode.
+ * Events are never stored or logged. While the bridge runs, external keyboard
+ * events are consumed after forwarding so Android's own shortcut handling does
+ * not act on them: this is what lets Win and Alt+Tab reach Windows instead of
+ * opening the Android app switcher. When the bridge is stopped the service
+ * passes every key through untouched.
  */
 class BridgeAccessibilityService : AccessibilityService() {
 
@@ -27,8 +30,16 @@ class BridgeAccessibilityService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent?): Boolean {
-        if (event != null) KeyInputHub.dispatchFromAccessibility(event)
-        return false // Do not consume: normal Android keyboard behaviour stays intact.
+        if (event == null) return false
+        if (!KeyInputHub.isExternalKeyboardEvent(event)) return false
+        KeyInputHub.dispatchFromAccessibility(event)
+        val engine = (application as com.newmen.btbridge.service.NewmenApp).engine
+        // Consume only while the bridge runs (and only external hardware keys):
+        // Android's input filter runs before PhoneWindowManager handles Alt+Tab and
+        // Meta, so consuming here stops the app switcher / Meta action and the
+        // forwarded events reach the host. When the bridge is stopped, keys pass
+        // through to Android normally.
+        return engine.shouldAccessibilityConsumeKeys()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit

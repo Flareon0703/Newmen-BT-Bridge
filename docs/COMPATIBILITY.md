@@ -1,6 +1,6 @@
 # Compatibility report
 
-Status for version 1.0.0. This report separates **what the platform documents** from **what has been tested on real hardware**. No physical hardware result is claimed here.
+Status for version 1.0.1. This report separates **what the platform documents** from **what has been tested on real hardware**. No physical hardware result is claimed here.
 
 ## Primary target: Retroid Pocket 4 Pro
 
@@ -59,11 +59,30 @@ Any Android 9+ device that exposes `BluetoothProfile.HID_DEVICE` and USB host su
 
 Not supported as a bridge: devices without USB host, devices without Bluetooth, devices with Android 8 or lower (`BluetoothHidDevice` does not exist), and any firmware that disables the HID Device role.
 
-## What was actually verified for v1.0.0
+## Shortcut compatibility (version 1.0.1)
+
+| Mode | Win key / Win+letter | Alt+Tab | Other combinations (Alt+F4, Ctrl+C, Ctrl+V, Ctrl+Shift+Esc, Alt+Enter) |
+| --- | --- | --- | --- |
+| USB direct (primary) | Forwarded; Android never sees the key | Forwarded; Android never sees the key | Forwarded |
+| System input + accessibility filter | Forwarded, consumed before Android | Forwarded, consumed before Android | Forwarded |
+| System input, no accessibility | **Blocked by Android** (system consumes Meta) | **Blocked by Android** (opens app switcher) | Usually forwarded while the app/accessibility has focus |
+
+- The bridge forwards key events, not fixed shortcuts. Left and Right Ctrl, Shift, Alt and GUI are separate HID modifier bits.
+- Android 13 does not allow a normal app to receive system shortcuts before `PhoneWindowManager`. The supported non-root solution is the accessibility filter (already used by the app's fallback). Android 16 QPR2 adds a public `CAPTURE_KEYBOARD` API, but it is not available on Android 13.
+- Root, device administration and firmware changes are **not** used or required. Power and volume keys remain with Android; media/consumer keys are a separate HID interface and are not bridged.
+- A Windows key lock on some gaming keyboards (often Fn+Win) disables the key inside the keyboard.
+
+Details, sources and test status: [SHORTCUTS.md](SHORTCUTS.md).
+
+## Updates
+
+The app checks the public GitHub Releases API (`Flareon0703/Newmen-BT-Bridge`) over HTTPS for a newer version (setting **Check for updates at launch**, default on) and can download the release APK and pass it to Android's installer. Extra permissions: `INTERNET` (HTTPS only), `REQUEST_INSTALL_PACKAGES` (hands the downloaded APK to the system installer; the user must allow "Install unknown apps" once). No account, no paid service and no silent install.
+
+## What was actually verified for v1.0.1
 
 - The release APK builds, is signed, and installs as a valid Android package (`apksigner verify`, `aapt2 dump badging`).
-- JVM unit tests pass for the state machine, HID descriptor parser, key mapping, boot reports and latency statistics. Results: [TESTING.md](TESTING.md).
-- **Not verified:** anything that needs a real USB keyboard, a real Bluetooth radio, or Windows. See [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md).
+- JVM unit tests pass for the state machine, HID descriptor parser (including GUI modifiers in a combined bitmap), key mapping, Windows-key and Alt+Tab report generation, update version parsing and latency statistics. Results: [TESTING.md](TESTING.md).
+- **Not verified:** anything that needs a real USB keyboard, a real Bluetooth radio, Windows or a live GitHub download. See [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md).
 
 ## Reporting compatibility results
 

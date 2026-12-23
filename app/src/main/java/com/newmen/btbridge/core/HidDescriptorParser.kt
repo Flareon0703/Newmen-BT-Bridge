@@ -143,7 +143,9 @@ object HidDescriptorParser {
                                         if (cand.order == 0) cand.order = ++order
                                         cand.endBit = maxOf(cand.endBit, end)
                                     } else if (variable && reportSize == 1 && reportCount >= 4 && first >= 0 && cand.keyBitmap == null) {
-                                        cand.keyBitmap = BitmapKeyField(start, minOf(reportCount, 0xE8), first)
+                                        // Keep up to 256 usages so a bitmap that also carries the modifier
+                                        // usages 0xE0..0xE7 does not lose the GUI/Alt/Ctrl bits.
+                                        cand.keyBitmap = BitmapKeyField(start, minOf(reportCount, 0x100), first)
                                         if (cand.order == 0) cand.order = ++order
                                         cand.endBit = maxOf(cand.endBit, end)
                                     }
@@ -214,12 +216,21 @@ object HidDescriptorParser {
             }
         } else {
             val bitmap = layout.keyBitmap ?: return null
+            var mods = out[0].toInt() and 0xFF
             for (n in 0 until bitmap.count) {
                 if (!bitAt(raw, base, bitmap.bitOffset + n, length)) continue
                 val usage = bitmap.firstUsage + n
+                // A combined NKRO bitmap can include the modifier usages 0xE0..0xE7.
+                // Map them to the boot modifier byte so Left/Right GUI and all other
+                // modifiers are forwarded instead of being dropped.
+                if (usage in Hid.USAGE_LCTRL..Hid.USAGE_RGUI) {
+                    mods = mods or (1 shl (usage - Hid.USAGE_LCTRL))
+                    continue
+                }
                 if (usage < 4 || usage > MAX_KEY_USAGE) continue
                 if (slot < Hid.REPORT_SIZE) out[slot++] = usage.toByte() else overflow++
             }
+            out[0] = mods.toByte()
         }
         if (rollover) for (k in 2 until Hid.REPORT_SIZE) out[k] = 0
         return BootConversion(out, rollover, overflow)

@@ -119,6 +119,7 @@ private fun BridgeApp(engine: BridgeEngine) {
     val settings by engine.settingsState.collectAsStateWithLifecycle()
     val accessibilityConnected by KeyInputHub.accessibilityConnected.collectAsStateWithLifecycle()
     val logLines by DiagnosticsLog.lines.collectAsStateWithLifecycle()
+    val updateState by engine.updater.state.collectAsStateWithLifecycle()
 
     var screen by rememberSaveable { mutableStateOf(Screen.DASHBOARD) }
     var stats by remember { mutableStateOf(StatsUiState()) }
@@ -153,6 +154,23 @@ private fun BridgeApp(engine: BridgeEngine) {
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(message = message, duration = SnackbarDuration.Short)
+        }
+    }
+
+    // Auto update check against the project's GitHub Releases at launch (can be turned off in Settings).
+    var updateCheckedOnce by rememberSaveable { mutableStateOf(false) }
+    var updateNoticeShown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!updateCheckedOnce) {
+            updateCheckedOnce = true
+            if (engine.settings.current.autoCheckUpdates) engine.updater.check()
+        }
+    }
+    LaunchedEffect(updateState.checked, updateState.updateAvailable) {
+        if (updateState.checked && updateState.updateAvailable && !updateNoticeShown) {
+            updateNoticeShown = true
+            val version = updateState.release?.versionName ?: "new"
+            snackbar("Update $version is available. Open Settings to install it.")
         }
     }
 
@@ -441,6 +459,8 @@ private fun BridgeApp(engine: BridgeEngine) {
                     bt = bt,
                     usbRaw = usbRaw,
                     keyboards = keyboards,
+                    runtime = runtime,
+                    accessibilityConnected = accessibilityConnected,
                     onBack = { screen = Screen.SETTINGS }
                 )
             }

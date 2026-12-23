@@ -3,7 +3,9 @@
 This report is honest about what has been measured and what has not.
 
 - **Measured:** internal processing time in the app's unit tests and (on device) in the Performance Monitor. Internal processing is the time from "USB report received" to "Bluetooth `sendReport()` returned".
-- **Not yet measured on physical hardware:** end-to-end latency from key press on the GM326 to the reaction on the Windows screen. This needs the Retroid, the keyboard, a Windows host and an external timing method. **No end-to-end numbers are claimed.**
+- **User-reported baseline (version 1.0.0):** median end-to-end latency 4.65 ms, reported by the user from real GM326 → Retroid Pocket 4 Pro → Windows use. The measurement method for that figure was not recorded with it. It is kept here as the baseline to compare against; it is not an author measurement.
+- **Version 1.0.1 (this build):** end-to-end and internal latency **not yet re-measured on physical hardware**. The build machine had no device. The input path and its hot-path work are unchanged (see below); the 1.0.1 changes add no delays, queues, buffers, polling or debounce. A new measurement is **pending** and must use the same method as the 4.65 ms baseline.
+- **Not yet measured on physical hardware:** end-to-end latency from key press on the GM326 to the reaction on the Windows screen. **No new end-to-end numbers are claimed.**
 
 Zero latency is impossible. The goal of GD Gaming Mode is the lowest practical latency on this platform.
 
@@ -52,13 +54,22 @@ The build runs JVM unit tests that push 1000 state changes (500 rapid Space taps
 
 ### Results
 
-| Metric | Result |
-| --- | --- |
-| Internal processing on Retroid Pocket 4 Pro | **Pending hardware validation** |
-| Internal processing on Windows host tests | **Pending hardware validation** |
-| End-to-end latency | **Pending hardware validation** |
+| Metric | Version 1.0.0 baseline | Version 1.0.1 result |
+| --- | --- | --- |
+| End-to-end median (user report) | **4.65 ms** (method not recorded) | **Pending re-measurement** |
+| End-to-end p95 / p99 / max | Not recorded | **Pending** |
+| Dropped input events | Not recorded | **Pending**; in-app send failures and malformed counters should be 0 |
+| Connection interruptions | Not recorded | **Pending** |
+| Internal processing on Retroid Pocket 4 Pro | **Pending hardware validation** | **Pending hardware validation** |
 
-No numbers are filled in until they are measured on real hardware.
+### Effect of the version 1.0.1 changes on the input path
+
+- **USB direct hot path: unchanged.** `UsbRawManager` still reads the interrupt-IN report and calls `BridgeEngine.onRawReport` → `BridgeCore.submit` → `sendReport` on the same reader thread. No new work, copy, allocation or wait was added. The new event inspector only reads the existing trace stream when the Keyboard Tester screen is open.
+- **Descriptor parser change:** runs once at USB open time, not per report. A combined NKRO bitmap with usages up to 0xE7 now loops over at most 256 bits instead of 232 (about 24 extra bit tests, once, at connect).
+- **Accessibility consume decision:** one boolean check per external system key event in the fallback path only; no effect in USB direct mode.
+- **Latency tracker and counters:** unchanged.
+
+So the design goal is to keep the reported 4.65 ms baseline. This is **not yet confirmed by a new measurement**; the re-measurement must follow the method below so the numbers are comparable, and the result must be recorded before any latency claim is made for 1.0.1.
 
 ## End-to-end measurement method (pending hardware validation)
 

@@ -15,7 +15,8 @@ data class SettingsData(
     val gdModeDefault: Boolean = true,
     val gdKeepScreenOn: Boolean = true,
     val keepScreenOn: Boolean = false,
-    val diagnosticLogging: Boolean = false
+    val diagnosticLogging: Boolean = false,
+    val autoCheckUpdates: Boolean = true
 )
 
 class AppSettings(context: Context) {
@@ -37,7 +38,8 @@ class AppSettings(context: Context) {
         gdModeDefault = prefs.getBoolean(KEY_GD_DEFAULT, true),
         gdKeepScreenOn = prefs.getBoolean(KEY_GD_KEEP_SCREEN_ON, true),
         keepScreenOn = prefs.getBoolean(KEY_KEEP_SCREEN_ON, false),
-        diagnosticLogging = prefs.getBoolean(KEY_DIAGNOSTIC_LOGGING, false)
+        diagnosticLogging = prefs.getBoolean(KEY_DIAGNOSTIC_LOGGING, false),
+        autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
     )
 
     fun update(transform: (SettingsData) -> SettingsData) {
@@ -53,6 +55,7 @@ class AppSettings(context: Context) {
             .putBoolean(KEY_GD_KEEP_SCREEN_ON, next.gdKeepScreenOn)
             .putBoolean(KEY_KEEP_SCREEN_ON, next.keepScreenOn)
             .putBoolean(KEY_DIAGNOSTIC_LOGGING, next.diagnosticLogging)
+            .putBoolean(KEY_AUTO_CHECK_UPDATES, next.autoCheckUpdates)
             .apply()
         DiagnosticsLog.verbose = next.diagnosticLogging
     }
@@ -77,6 +80,7 @@ class AppSettings(context: Context) {
         const val KEY_GD_KEEP_SCREEN_ON = "gd_keep_screen_on"
         const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         const val KEY_DIAGNOSTIC_LOGGING = "diagnostic_logging"
+        const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
         const val KEY_LAST_HOST_ADDRESS = "last_host_address"
         const val KEY_LAST_HOST_NAME = "last_host_name"
     }

@@ -269,6 +269,43 @@ class BridgeCoreTest {
     }
 
     @Test
+    fun guiModifiersAndWindowsShortcutCombosAreForwarded() {
+        val core = connectedCore()
+        // Windows key down alone (Left GUI, bit 3).
+        val win = core.submit(rep(Hid.MOD_LGUI))!!
+        assertEquals(0x08, win[0].toInt() and 0xFF)
+        core.markSent(win)
+
+        // Win+R: modifier and key in the same report.
+        val r = Hid.USAGE_A + ('R'.code - 'A'.code)
+        val winR = core.submit(rep(Hid.MOD_LGUI, listOf(r)))!!
+        assertEquals(Hid.MOD_LGUI.toByte(), winR[0])
+        assertEquals(listOf(r), BootReport.keys(winR))
+        core.markSent(winR)
+
+        // Release the key but keep Win held, then release Win.
+        val winOnly = core.submit(rep(Hid.MOD_LGUI))!!
+        assertEquals(0, BootReport.keys(winOnly).size)
+        core.markSent(winOnly)
+        val none = core.submit(rep())!!
+        assertTrue(BootReport.isZero(none))
+        core.markSent(none)
+
+        // Right GUI is the high bit and must not be merged with Left GUI.
+        val rwin = core.submit(rep(Hid.MOD_RGUI))!!
+        assertEquals(0x80, rwin[0].toInt() and 0xFF)
+        core.markSent(rwin)
+
+        // All eight modifiers at once with Alt+Tab style key content.
+        val all = core.submit(rep(0xFF, listOf(Hid.USAGE_TAB)))!!
+        assertEquals(0xFF, all[0].toInt() and 0xFF)
+        assertEquals(listOf(Hid.USAGE_TAB), BootReport.keys(all))
+        core.markSent(all)
+        // L GUI, R on Win+R, R GUI, then 7 new modifier bits (all but R GUI) plus Tab.
+        assertEquals(1 + 1 + 1 + 7 + 1, core.counters().keyDownEvents)
+    }
+
+    @Test
     fun functionKeysAndNumpadUsagesPassUnchanged() {
         val core = connectedCore()
         val f = core.submit(kre(Hid.USAGE_F1, Hid.USAGE_F12))!!

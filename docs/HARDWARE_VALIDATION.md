@@ -1,13 +1,13 @@
 # Hardware validation protocol
 
-Status of version 1.0.0: **automated checks passed; physical validation pending.** The build machine had no Retroid Pocket 4 Pro and no Bluetooth host, so nothing below has been run on real hardware yet. This page is the exact protocol to complete it. Record results in the table at the end and open an issue or pull request with the filled table.
+Status of version 1.0.1: **automated checks passed; physical validation pending.** The build machine had no Retroid Pocket 4 Pro and no Bluetooth host, so nothing below has been run on real hardware yet. This page is the exact protocol to complete it. Record results in the table at the end and open an issue or pull request with the filled table.
 
 ## Equipment
 
 - Retroid Pocket 4 Pro, Android 13 (note the firmware build number from **Settings → About device**).
 - Newmen GM326 wired keyboard plus a working USB-C OTG adapter.
 - Windows 10 or 11 PC with Bluetooth enabled and no other Bluetooth audio devices active during latency tests.
-- The release APK `NewmenBTBridge-v1.0.0.apk`.
+- The release APK `NewmenBTBridge-v1.0.1.apk`.
 
 ## A. Install and permissions
 
@@ -82,6 +82,32 @@ If A4 is not `Ready` after a Bluetooth off/on cycle and a reboot, stop here and 
 | F2 | Enable the accessibility service, press the Home/Recents button so the app is not in front, then press keys with the bridge running. | Keys arrive on Windows through the accessibility fallback; app is not required in front. | |
 | F3 | Disable the accessibility service and repeat. | Fallback only works while the app is visible; dashboard warns about this. | |
 
+## H. Shortcuts and modifiers (version 1.0.1 fixes)
+
+Run this in USB direct mode and in system-input fallback with the accessibility filter on. Record which mode was active (Keyboard Tester shows it).
+
+| # | Step | Expected | Result |
+| --- | --- | --- | --- |
+| H1 | In Keyboard Tester, press Left Win and Right Win. | `LWin` / `RWin` appear; `mods 08` / `mods 80`; HID report shows the modifier byte; status "Sent to host". | |
+| H2 | On Windows: Win+R. | Windows Run dialog opens. Android does not open an app switcher or search. | |
+| H3 | Win+E, Win+D, Win+Tab. | Explorer / Show desktop / Task view respond in Windows only. | |
+| H4 | Alt+Tab (hold Alt, tap Tab, release). | Windows switches apps. The Retroid does **not** show its app switcher. | |
+| H5 | Alt+F4, Alt+Enter, Ctrl+C, Ctrl+V. | The Windows application reacts as with a directly wired keyboard. | |
+| H6 | Ctrl+Shift+Esc. | Windows Task Manager opens. | |
+| H7 | Hold Shift+A+B+C+D+E+F, release one at a time. | Each key-up is sent; no stuck modifiers. | |
+| H8 | Press and release both Shift, Ctrl, Alt and GUI keys in turn while typing. | No stuck modifier; modifier byte returns to 00. | |
+| H9 | If Win still fails in USB direct mode, try Fn+Win on the GM326. | Keyboard Windows-key lock released; Win reaches Windows. | |
+| H10 | Repeat the Geometry Dash taps and holds from section D after the shortcut tests. | Same reliability as 1.0.0; record the 1.0.1 end-to-end numbers next to the 4.65 ms baseline. | |
+
+## I. Auto update
+
+| # | Step | Expected | Result |
+| --- | --- | --- | --- |
+| I1 | Open Settings → Updates and tap Check now. | "Latest release" shows the newest GitHub release tag. On 1.0.1, if the current release is the latest, it says no newer version. | |
+| I2 | Publish or use a test release newer than the installed version, then tap Check now. | Version is shown as available. | |
+| I3 | Tap Download and install. | APK downloads from GitHub; Android asks to allow "Install unknown apps" the first time; then the system installer opens. | |
+| I4 | Turn off "Check for updates at launch", restart the app. | No automatic update request; Check now still works. | |
+
 ## G. Extended operation
 
 | # | Step | Expected | Result |
@@ -98,7 +124,7 @@ Android version: 13 (API 33)
 Host: Windows (version/build)
 Bluetooth adapter on PC: (model/version)
 Keyboard: Newmen GM326, VID:PID (from dashboard)
-App: Newmen BT Bridge 1.0.0
+App: Newmen BT Bridge 1.0.1
 
 Failed or unexpected steps:
 (step id, what happened, exact message from Compatibility info / diagnostics)

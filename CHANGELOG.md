@@ -2,6 +2,39 @@
 
 All notable changes to Newmen BT Bridge are listed here.
 
+## 1.0.1 — 2026-12-23
+
+Bug-fix release. **Automated checks passed; physical hardware validation of these fixes is pending** (see `docs/SHORTCUTS.md` and `docs/HARDWARE_VALIDATION.md`).
+
+- Automated JVM tests: **64 tests** (5 AndroidKeyMapperTest, 9 BootReportTest, 20 BridgeCoreTest, 12 HidDescriptorParserTest, 7 LatencyTrackerTest, 7 SystemKeySourceTest, 4 UpdateParserTest), run for debug and release = 128 executions, 0 failures, 0 errors, 0 skipped.
+- Release APK: `dist/NewmenBTBridge-v1.0.1.apk`, 1,965,384 bytes, SHA-256 `613adb56d5064124dbe008a5e128b0db4f51770f61c54f1d06768eafd3560e67`, versionCode 2, versionName 1.0.1, signed (APK Signature Scheme v2), zipaligned, R8-minified and resource-shrunk.
+
+### Fixed
+
+- **Windows key not forwarded in system-input fallback.** Android's `PhoneWindowManager` consumes Meta (GUI) key taps and combinations before a normal app receives them. The optional accessibility filter now passes external key events to the bridge and consumes them while the bridge runs, so the original `LWin`/`RWin` modifier bits and key events reach Windows. USB direct mode already forwarded the GUI bits unchanged (Android never sees the keys); that path is unchanged.
+- **Alt+Tab opened the Android app switcher.** Root cause was the same: Android handled Alt+Tab before the app in system-input fallback. With the accessibility filter enabled, Alt+Tab key-down and key-up are consumed before Android shortcut handling and forwarded to Windows as `LAlt + Tab`. Without the accessibility filter, the limitation is documented: a normal app cannot receive Alt+Tab or Meta first on Android 13 without root or firmware changes.
+- **Modifiers lost for combined NKRO bitmap descriptors.** `HidDescriptorParser` now maps bitmap usages `0xE0..0xE7` to the correct modifier byte bits, so Left/Right GUI and the other six modifiers survive when a keyboard's single bitmap includes modifiers (report-protocol fallback only; boot protocol was not affected).
+- **Stuck/GUI modifier state verified in tests.** New JVM tests cover Left GUI, Right GUI, Win+R, all eight modifiers at once, Alt+Tab, Ctrl+Shift+Esc and Alt+F4 report generation.
+
+### Added
+
+- **Keyboard event inspector** on the Keyboard Tester screen: detected physical key, down/up state, modifier byte, generated HID report bytes, forwarding status, and banners that state when Android may be intercepting Win/Alt+Tab.
+- **Shortcut compatibility report** on the Compatibility info screen for Win+R/E/D/Tab, Alt+Tab, Alt+F4, Ctrl+C, Ctrl+V, Ctrl+Shift+Esc and Alt+Enter, based on the active forwarding path.
+- **Auto updates from GitHub Releases** (`Flareon0703/Newmen-BT-Bridge`): Settings → Updates, **Check for updates at launch** (default on), **Check now**, **Download and install**, **Release page**. The APK is downloaded over HTTPS and handed to Android's installer; nothing installs silently. New permissions: `INTERNET`, `REQUEST_INSTALL_PACKAGES`; `FileProvider` for the downloaded APK.
+- Documentation: `docs/SHORTCUTS.md` with the root-cause analysis, AOSP behaviour, Android version limits and the hardware test protocol; updates to README, COMPATIBILITY, PERFORMANCE, LIMITATIONS, TROUBLESHOOTING, TESTING and HARDWARE_VALIDATION.
+
+### Performance
+
+The USB direct hot path is unchanged: same reader thread, same report path, no new buffer, queue, delay or polling. The accessibility consume decision and the event inspector run outside the USB reader path. The descriptor parser change runs once at open time. The last user-reported end-to-end median was 4.65 ms (v1.0.0); a v1.0.1 re-measurement on the same hardware is **pending** and is not claimed here.
+
+### Known limitations at 1.0.1
+
+- Physical validation of the shortcut fixes, auto update flow and latency baseline is outstanding.
+- In system-input fallback without the accessibility filter, Android still handles Win and Alt+Tab itself (normal app limit, no root used).
+- Android still handles power and volume keys; consumer/media keys remain unbridged.
+- Some gaming keyboards, including GM326 family models, have a Fn+Win Windows-key lock inside the keyboard.
+- 6-key rollover plus 8 modifiers; one host at a time; HID Device role must be exposed by firmware.
+
 ## 1.0.0 — 2026-12-23
 
 First release. **Automated checks passed; hardware validation on a Retroid Pocket 4 Pro and Windows host is pending** (see `docs/HARDWARE_VALIDATION.md`).

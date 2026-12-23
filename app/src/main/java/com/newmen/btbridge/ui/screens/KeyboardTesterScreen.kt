@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Accessibility
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,8 +76,22 @@ import java.time.format.DateTimeFormatter
 private data class TesterEvent(
     val time: String,
     val key: String,
-    val down: Boolean
+    val down: Boolean,
+    val modifiers: Int,
+    val reportHex: String,
+    val status: String
 )
+
+private fun bootReportHex(held: List<Int>, modifiers: Int): String {
+    val out = ByteArray(Hid.REPORT_SIZE)
+    out[0] = modifiers.toByte()
+    var slot = 2
+    for (usage in held) {
+        if (usage in Hid.USAGE_LCTRL..Hid.USAGE_RGUI) continue
+        if (slot < Hid.REPORT_SIZE) out[slot++] = usage.toByte()
+    }
+    return out.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
+}
 
 private val MODIFIER_LABELS = listOf("L CTRL", "L SHIFT", "L ALT", "L WIN", "R CTRL", "R SHIFT", "R ALT", "R WIN")
 
@@ -104,9 +119,16 @@ fun KeyboardTesterScreen(
     fun applyChanges(changes: List<KeyChange>, heldUsages: List<Int>, mods: Int) {
         if (changes.isEmpty()) return
         val time = LocalTime.now().format(clockFormat)
+        val rt = engine.runtime.value
+        val status = when {
+            !rt.running -> "Captured only, bridge stopped"
+            rt.hostReady -> "Sent to host"
+            else -> "Not sent, no host connected"
+        }
+        val reportHex = bootReportHex(heldUsages, mods)
         val entries = changes.map { change ->
             if (change.down) keyDowns++ else keyUps++
-            TesterEvent(time, HidUsageNames.name(change.usage), change.down)
+            TesterEvent(time, HidUsageNames.name(change.usage), change.down, mods, reportHex, status)
         }
         events = (entries.reversed() + events).take(18)
         held = heldUsages
@@ -191,6 +213,30 @@ fun KeyboardTesterScreen(
                 Text(sourceTitle, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
                 Text(sourceNote, color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp)
+                if (runtime.running && runtime.inputSource == InputSourceKind.SYSTEM_INPUT && !accessibilityConnected) {
+                    Spacer(Modifier.height(8.dp))
+                    Banner(
+                        text = "System-input fallback is active without the accessibility filter. Android can handle Win and Alt+Tab itself before the app receives them. Enable the accessibility service in Settings so the bridge consumes and forwards those keys.",
+                        color = Amber,
+                        icon = Icons.Rounded.Warning
+                    )
+                }
+                if (runtime.running && accessibilityConnected) {
+                    Spacer(Modifier.height(8.dp))
+                    Banner(
+                        text = "Accessibility filter active: external keys are consumed before Android shortcut handling and forwarded to the host.",
+                        color = Mint,
+                        icon = Icons.Rounded.CheckCircle
+                    )
+                }
+                if (runtime.running && runtime.inputSource == InputSourceKind.USB_DIRECT) {
+                    Spacer(Modifier.height(8.dp))
+                    Banner(
+                        text = "USB direct: Android's keyboard driver is detached, so Alt+Tab and Win never reach Android. They go straight to Windows.",
+                        color = Mint,
+                        icon = Icons.Rounded.CheckCircle
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 KeyValueRow(
                     "USB raw",
@@ -254,7 +300,7 @@ fun KeyboardTesterScreen(
             // Event log
             AppCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle("Event log", Modifier.weight(1f))
+                    SectionTitle("Event inspector", Modifier.weight(1f))
                     Text(
                         "Clear",
                         color = TextSecondary,
@@ -274,9 +320,10 @@ fun KeyboardTesterScreen(
                 Spacer(Modifier.height(4.dp))
                 if (events.isEmpty()) {
                     Text(
-                        "Press any key on the Newmen GM326 to see it here.",
+                        "Press any key on the Newmen GM326 to see it here: key, down/up state, modifier byte, HID report and forwarding status. An event that Android handles itself never appears here. In that case the banner above says so.",
                         color = TextSecondary,
                         fontSize = 12.sp,
+                        lineHeight = 17.sp,
                         modifier = Modifier.padding(vertical = 6.dp)
                     )
                 } else {
@@ -294,13 +341,21 @@ fun KeyboardTesterScreen(
                                 fontFamily = FontFamily.Monospace,
                                 modifier = Modifier.width(88.dp)
                             )
-                            Text(
-                                item.key,
-                                color = if (item.down) TextPrimary else TextSecondary,
-                                fontSize = 13.sp,
-                                fontWeight = if (item.down) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    item.key,
+                                    color = if (item.down) TextPrimary else TextSecondary,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (item.down) FontWeight.Bold else FontWeight.Normal
+                                )
+                                Text(
+                                    "mods %02X · HID %s · %s".format(item.modifiers, item.reportHex, item.status),
+                                    color = TextMuted,
+                                    fontSize = 9.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    lineHeight = 13.sp
+                                )
+                            }
                             Text(
                                 if (item.down) "DOWN" else "UP",
                                 color = if (item.down) Mint else Amber,
@@ -322,6 +377,7 @@ fun KeyboardTesterScreen(
                 BulletRow("Media and volume keys usually live on a second HID interface (consumer control) and are not bridged. Standard keys, modifiers, arrows, F1–F12 and numpad keys are bridged.", Mint)
                 BulletRow("Up to six non-modifier keys plus all eight modifiers can be reported at once, which is the standard Bluetooth boot-keyboard limit. Extra keys are counted as overflow in Performance.", Mint)
                 BulletRow("Held keys are released automatically when you leave this screen, stop the bridge, or unplug the keyboard.", Mint)
+                BulletRow("If Win or Alt+Tab does nothing here while the system-input fallback is active, enable the accessibility service in Settings. Android's own input dispatcher consumes those shortcuts before a normal app receives them.", Mint)
                 if (held.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))
                     Banner(
