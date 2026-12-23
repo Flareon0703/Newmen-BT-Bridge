@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Newmen BT Bridge</string>
+    <string name="accessibility_service_label">Newmen BT Bridge key capture</string>
+    <string name="accessibility_service_description">Optional fallback: sends hardware keyboard keys to the paired Bluetooth host while the bridge runs. Used only when USB direct capture is unavailable. Keys are never stored or logged.</string>
+</resources>
